@@ -86,7 +86,14 @@ static void noActions(dispatch_block_t f) {
     f();
     [CATransaction commit];
 }
-static bool reduce() { return simulateReduced || NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion; }
+// Only the functional harness owns the motion preference. Regular launches and
+// performance measurements continue to follow the user's accessibility setting.
+static bool verificationMotion = false;
+static bool reduce() {
+    if (testing && verificationMotion)
+        return simulateReduced;
+    return NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+}
 static CAKeyframeAnimation *motion(NSString *key, double from, double to, double t, bool loop = false) {
     auto anim = [CAKeyframeAnimation animationWithKeyPath:key];
     auto values = [NSMutableArray array];

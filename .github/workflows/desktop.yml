@@ -78,7 +78,12 @@ jobs:
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
           $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object Name -Match '^14\.' | Sort-Object Name -Descending | Select-Object -First 1
           "VCToolsRedistDir=$($crt.FullName)" >> $env:GITHUB_ENV
-          choco install innosetup --version=6.4.3 --allow-downgrade -y --no-progress
+          choco install innosetup --version=6.5.4 --allow-downgrade -y --no-progress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (!(Test-Path $iscc)) { throw 'Inno Setup compiler missing after installation' }
+          (Split-Path $iscc) >> $env:GITHUB_PATH
+          (Get-Item $iscc).VersionInfo | Select-Object ProductVersion
       - name: Configure macOS
         if: runner.os == 'macOS'
         run: cmake -S . -B build/out -DCMAKE_BUILD_TYPE=Release -DBREATHE_ASSETS="$PWD/build/shared" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0

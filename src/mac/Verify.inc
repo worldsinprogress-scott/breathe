@@ -226,6 +226,12 @@ static void check(bool ok, const char *what) {
 }
 static NSString *theme;
 static void orbShot(NSString *key) {
+    if (app->playing) {
+        printf("Capture %s: phase %d, elapsed %.3f s, diameter %.3f pt\n", key.UTF8String,
+               app->current, CACurrentMediaTime() - app->start,
+               200 * app->orb->globe.presentationLayer.transform.m11);
+        check(!reduce(), "Animated reference uses full motion");
+    }
     capture(app->orb, [NSString stringWithFormat:@"%@-%@", theme, key], NSMakeRect(78, 90, 240, 216));
 }
 static void sheetShot(NSString *key) {
@@ -434,18 +440,32 @@ static void perimeter(int i) {
         return;
     }
     [app resize:92];
-    simulateReduced = false;
+    // Check the reduced-motion geometry independently of the animated target.
     [app begin:Box reminder:NO];
-    later(4.12, ^{
-      probeDisc(139.84);
+    later(.35, ^{
+      check(reduce() && ![app->orb->globe animationForKey:@"breath"], "Reduced motion is stationary");
+      probeDisc(107.64);
       [app stop];
-      [app->orb hover:NO];
-      later(.85, ^{
-        actions();
+      simulateReduced = false;
+      [app begin:Box reminder:NO];
+      check(!reduce() && [app->orb->globe animationForKey:@"breath"], "Expanded probe uses live motion");
+      later(4.5, ^{
+        double actual = 200 * app->orb->globe.presentationLayer.transform.m11;
+        printf("Box phase %d, live diameter %.3f pt, expected 139.840 pt\n", app->current, actual);
+        check(app->playing && app->current == 1 && std::abs(actual - 139.84) < .25,
+              "Full Box hold reached the presentation layer");
+        probeDisc(139.84);
+        [app stop];
+        [app->orb hover:NO];
+        later(.85, ^{
+          actions();
+        });
       });
     });
 }
 static void functional() {
+    printf("OS Reduce Motion: %d. Testing both policies explicitly.\n", int(reduce()));
+    verificationMotion = true;
     setupQA();
     later(1.1, ^{
       perimeter(0);

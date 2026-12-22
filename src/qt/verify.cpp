@@ -3,7 +3,7 @@
 #include <QKeyEvent>
 static void settle(int ms) {
     QEventLoop loop;
-    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    QTimer::singleShot(ms, Qt::PreciseTimer, &loop, &QEventLoop::quit);
     loop.exec();
 }
 void Desktop::testUI() {
@@ -109,8 +109,21 @@ void Desktop::testUI() {
             settle(100);
             check(panel->grab().toImage().scaled(848, 1128).save(prefix + name + ".png"), qPrintable(name));
         };
-        auto shot = [&](QString name, int ms) {
-            settle(ms);
+        auto shot = [&](QString name, int ms, int expectedPhase = -1) {
+            if (expectedPhase < 0) {
+                settle(ms);
+            } else {
+                // Match the reference session offsets. Coarse relative sleeps can
+                // fire early and accumulate timing errors between Box phases.
+                for (auto now = elapsed.elapsed(); now < ms; now = elapsed.elapsed())
+                    settle(int(ms - now));
+                const auto at = elapsed.elapsed();
+                const double diameter = orb.rootObject()->property("diameter").toDouble();
+                printf("Capture %s%s: phase %d, elapsed %lld ms, diameter %.3f pt\n",
+                       dark ? "dark-" : "light-", qPrintable(name), index, static_cast<long long>(at), diameter);
+                check(playing && !reduced && index == expectedPhase && at >= ms && at < ms + 150,
+                      "Live capture reached the reference phase on time");
+            }
             auto image = orb.grabWindow();
             auto k = image.width() / 396.;
             QImage out(480, 432, QImage::Format_ARGB32);
@@ -152,17 +165,17 @@ void Desktop::testUI() {
         s.scheduled = false;
         clock.next = wall();
         tick();
-        shot("reminder", 3500);
+        shot("reminder", 3680, 0);
         command("toggle");
         settle(850);
         command("toggle");
-        shot("inhale", 2320);
-        shot("hold", 2200);
-        shot("exhale", 5650);
+        shot("inhale", 2440, 0);
+        shot("hold", 4760, 1);
+        shot("exhale", 10360, 2);
         stop();
         settle(850);
         start(Sigh);
-        shot("sip", 3560);
+        shot("sip", 3740, 1);
         stop();
     }
     printf("Checks failed: %d\n", failed);

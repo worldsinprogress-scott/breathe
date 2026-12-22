@@ -57,7 +57,7 @@ ctest --test-dir build/out -C Release --output-on-failure
 & .\build\out\Release\Breathe.exe
 ```
 
-For the unsigned installer, install Inno Setup 6.4.3 and run `python packaging/package.py build/out $qt` in the same environment. The packaging script uses the Visual Studio app-local redistributable directory and Qt deployment tools.
+For the unsigned installer, install Inno Setup 6.5.4 and run `python packaging/package.py build/out $qt` in the same environment. The packaging script uses the Visual Studio app-local redistributable directory and Qt deployment tools.
 
 ### Linux
 
