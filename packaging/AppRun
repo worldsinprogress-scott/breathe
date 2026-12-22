@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+base=$(dirname "$(readlink -f "$0")")
+export LD_LIBRARY_PATH="$base/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export QT_PLUGIN_PATH="$base/usr/plugins"
+export QML_IMPORT_PATH="$base/usr/qml"
+export BREATHE_LAUNCHER="$base/AppRun"
+exec "$base/usr/bin/Breathe" "$@"

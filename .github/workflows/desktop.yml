@@ -1,0 +1,139 @@
+name: Desktop verification
+on:
+  workflow_dispatch:
+  pull_request:
+permissions:
+  contents: read
+env:
+  QT_VERSION: 6.8.3
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  artwork:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install cmake==3.31.6
+          python tools/public_source.py
+          cmake -S . -B build/bake -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+          cmake --build build/bake --target assets
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: media-${{ github.sha }}
+          path: build/bake/assets/
+          if-no-files-found: error
+  desktop:
+    needs: artwork
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            platform: mac
+          - os: windows-2022
+            platform: windows
+          - os: ubuntu-24.04
+            platform: linux
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5.6.0
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: media-${{ github.sha }}
+          path: build/shared
+      - name: Install test tools
+        run: python -m pip install cmake==3.31.6 Pillow==12.1.1
+      - name: Check asset manifest
+        run: python tools/media.py verify build/shared
+      - name: Install Qt tools
+        if: runner.os != 'macOS'
+        run: python -m pip install aqtinstall==3.3.0
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          bash packaging/linux-deps.sh
+          python -m aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 -O build/Qt -m qtmultimedia
+          echo "QT_ROOT_DIR=$PWD/build/Qt/$QT_VERSION/gcc_64" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 https://github.com/AppImage/AppImageKit/releases/download/13/obsolete-appimagetool-x86_64.AppImage -o build/appimagetool
+      - name: Install Windows desktop dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m aqt install-qt windows desktop $env:QT_VERSION win64_msvc2022_64 -O build/Qt -m qtmultimedia
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $qt = "$pwd/build/Qt/$env:QT_VERSION/msvc2022_64"
+          "QT_ROOT_DIR=$qt" >> $env:GITHUB_ENV
+          "$qt/bin" >> $env:GITHUB_PATH
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory | Where-Object Name -Match '^14\.' | Sort-Object Name -Descending | Select-Object -First 1
+          "VCToolsRedistDir=$($crt.FullName)" >> $env:GITHUB_ENV
+          choco install innosetup --version=6.4.3 --allow-downgrade -y --no-progress
+      - name: Configure macOS
+        if: runner.os == 'macOS'
+        run: cmake -S . -B build/out -DCMAKE_BUILD_TYPE=Release -DBREATHE_ASSETS="$PWD/build/shared" -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0
+      - name: Configure Qt
+        if: runner.os != 'macOS'
+        shell: pwsh
+        run: cmake -S . -B build/out -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR" "-DBREATHE_ASSETS=$pwd/build/shared"
+      - run: cmake --build build/out --config Release --parallel 3
+      - name: Desktop tests
+        if: runner.os != 'Linux'
+        run: ctest --test-dir build/out -C Release -V --output-junit tests.xml
+      - name: Linux virtual desktop tests
+        if: runner.os == 'Linux'
+        env:
+          QT_QUICK_BACKEND: software
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" ctest --test-dir build/out -C Release -V --output-junit tests.xml
+      - name: Assemble and test Mac disk image
+        if: runner.os == 'macOS'
+        run: |
+          (cd build/out && cpack -G DragNDrop)
+          python tools/package_check.py build/out build/out/*.dmg | tee build/out/package.log
+        shell: bash
+      - name: Assemble and test per-user installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python packaging/package.py build/out $env:QT_ROOT_DIR
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $installer = (Get-Item build/out/Breathe-*.exe).FullName
+          python tools/package_check.py build/out $installer | Tee-Object build/out/package.log
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Assemble and extract both Linux packages
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          QT_QUICK_BACKEND: software
+        run: |
+          python packaging/package.py build/out "$QT_ROOT_DIR" build/appimagetool
+          xvfb-run -a python tools/package_check.py build/out build/out/*.AppImage build/out/*.deb | tee build/out/package.log
+      - uses: actions/upload-artifact@v4.6.2
+        if: always()
+        with:
+          name: checks-${{ matrix.platform }}-${{ github.sha }}
+          path: |
+            build/out/tests.xml
+            build/out/Testing/Temporary/LastTest.log
+            build/out/qa/verify/verification/*.png
+            build/out/qa/verify/diffs/*.png
+            build/out/package.log
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: unsigned-${{ matrix.platform }}-${{ github.sha }}
+          if-no-files-found: error
+          path: |
+            build/out/Breathe-*.dmg
+            build/out/Breathe-*.exe
+            build/out/*.AppImage
+            build/out/*.deb

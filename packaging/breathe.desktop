@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Breathe
+Comment=A quiet reminder to pause and breathe
+Exec=breathe
+Icon=breathe
+Categories=Utility;
+Terminal=false
+StartupWMClass=Breathe
