@@ -1,6 +1,7 @@
 #include "panel.hpp"
 #include <QEventLoop>
 #include <QKeyEvent>
+#include <QThread>
 static void settle(int ms) {
     QEventLoop loop;
     QTimer::singleShot(ms, Qt::PreciseTimer, &loop, &QEventLoop::quit);
@@ -184,6 +185,17 @@ void Desktop::testUI() {
         shot("sip", 3740, 1, 138.48);
         stop();
     }
+    // Deliberately withhold event delivery across both edges. The next
+    // transition must start from where the previous one reached in real time.
+    auto diameter = [&] { return orb.rootObject()->property("diameter").toDouble(); };
+    start(Quick, true);
+    QThread::msleep(1005);
+    stop();
+    check(diameter() > s.size + 3, "Delayed first frame advances the reminder");
+    QThread::msleep(700);
+    start(Box);
+    check(qAbs(diameter() - s.size) < .1, "Missed reset frames cannot enlarge the next inhale");
+    stop();
     printf("Checks failed: %d\n", failed);
     qApp->exit(failed ? 1 : 0);
 }

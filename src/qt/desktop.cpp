@@ -1,5 +1,6 @@
 #include "desktop.hpp"
 #include "panel.hpp"
+#include <QEasingCurve>
 #include <QStyle>
 #include <QShortcut>
 #include <QLockFile>
@@ -84,9 +85,37 @@ QVariantMap Desktop::state() const {
                                         : m == Paused ? "Ⅱ"
                                         : m == Rest   ? "☾"
                                                       : "")},
-            {"remaining", playing ? std::max(1, int((begin + p.seconds) * 1000 - elapsed.elapsed())) : 0},
             {"target", playing ? breathDiameter(s.size, p.level, reduced) : s.size}};
 }
+// A frame can arrive long after a transition starts. Use the session deadline
+// and retain this clock even when the next session restarts elapsed.
+void Desktop::beginMotion(double from, double to) {
+    motion.from = from;
+    motion.to = to;
+    if (playing) {
+        motion.clock = elapsed;
+        motion.start = elapsed.nsecsElapsed() * 1e-9;
+        motion.end = begin + session.phases[index].seconds;
+    } else {
+        motion.clock.start();
+        motion.start = 0;
+        motion.end = .650;
+    }
+}
+
+double Desktop::motionDiameter() const {
+    const double now = motion.clock.nsecsElapsed() * 1e-9;
+    if (now >= motion.end)
+        return motion.to;
+    static const auto curve = [] {
+        QEasingCurve easing(QEasingCurve::BezierSpline);
+        easing.addCubicBezierSegment({.46, 0}, {.54, 1}, {1, 1});
+        return easing;
+    }();
+    const double t = (now - motion.start) / (motion.end - motion.start);
+    return motion.from + (motion.to - motion.from) * curve.valueForProgress(t);
+}
+
 void Desktop::region(double diameter, bool hover, bool above) {
     int d = qRound(diameter);
     QRegion shape(198 - d / 2, 198 - d / 2, d, d, QRegion::Ellipse);

@@ -13,13 +13,17 @@ Item {
         if (ready) host.region(diameter,over,s.above)
     }
     function motion() {
-        inhale.stop()
+        // Resolve the previous transition even if no frame was delivered
+        // during the reset between two sessions.
+        if (breath.running) {
+            breath.stop()
+            diameter=host.motionDiameter()
+        }
         floatCycle.stop()
         if (reduced) diameter=s.target
         else if (s.playing || Math.abs(diameter-s.size)>.5) {
-            inhale.duration=s.playing ? s.remaining : 650
-            inhale.to=s.target
-            inhale.start()
+            host.beginMotion(diameter,s.target)
+            breath.start()
         } else if (s.mode===0) floatCycle.start()
         mask()
     }
@@ -30,9 +34,15 @@ Item {
     onSChanged: mask()
     Component.onCompleted: {ready=true;motion()}
     Connections {target:host; function onAnimate(){root.motion()} }
-    NumberAnimation {
-        id: inhale;target:root;property:"diameter";easing.type:Easing.BezierSpline;easing.bezierCurve:[0.46,0,0.54,1,1,1]
-        onFinished: if (!root.reduced && root.s.mode===0) floatCycle.start()
+    FrameAnimation {
+        id: breath
+        onTriggered: {
+            root.diameter=host.motionDiameter()
+            if (root.diameter===root.s.target) {
+                stop()
+                if (!root.reduced && root.s.mode===0) floatCycle.start()
+            }
+        }
     }
     SequentialAnimation {
         id: floatCycle;loops:Animation.Infinite

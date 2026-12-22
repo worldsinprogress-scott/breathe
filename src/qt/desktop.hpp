@@ -63,6 +63,11 @@ class Desktop : public QObject {
     Clock clock;
     Session session;
     QElapsedTimer elapsed;
+    struct {
+        QElapsedTimer clock;
+        double from = 0, to = 0;
+        double start = 0, end = 0; // seconds on this transition's clock
+    } motion;
     int lastMode = -1;
     Q_SLOT void resume(bool sleeping);
     int index = -1, pattern = 0, announcements = 0;
@@ -103,6 +108,8 @@ class Desktop : public QObject {
     void testUI();
     void profileRun();
     void checkTray();
+    Q_INVOKABLE void beginMotion(double from, double to);
+    Q_INVOKABLE double motionDiameter() const;
     Q_INVOKABLE void command(QString name);
     Q_INVOKABLE void resizeOrb(double size);
     Q_INVOKABLE void moveBy(int dx, int dy);

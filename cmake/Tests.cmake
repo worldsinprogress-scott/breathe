@@ -11,9 +11,13 @@ add_test(NAME geometry COMMAND core_tests geometry)
 add_test(NAME deadline COMMAND core_tests deadline)
 if(BREATHE_QT OR NOT APPLE)
   set(host qt)
-  # Keep Qt Quick's animation clock aligned with the session timer even when
-  # a virtual display presents frames at a different rate than it advertises.
+  # Use the timer-driven loop on virtual displays.
   set_property(TEST verify APPEND PROPERTY ENVIRONMENT "QSG_RENDER_LOOP=basic")
+  if(WIN32)
+    # Qt 6.8 grabWindow() skips Present. Avoid the next D3D11 frame waiting
+    # up to 1 s on the swap chain, and log the actual backend used in CI.
+    set_property(TEST verify APPEND PROPERTY ENVIRONMENT "QT_D3D_MAX_FRAME_LATENCY=0" "QSG_INFO=1")
+  endif()
 else()
   set(host mac)
 endif()
