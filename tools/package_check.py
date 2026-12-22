@@ -49,7 +49,7 @@ def mac(image,work):
             run('ditto',mount/'Breathe.app',app)
             exe=app/'Contents/MacOS/Breathe'
             run('codesign','--verify','--deep','--strict',app)
-            run('lipo','-verify_arch','arm64',exe)
+            run('lipo',exe,'-verify_arch','arm64')
             for line in sp.check_output(['otool','-L',exe],text=True).splitlines()[1:]:
                 assert line.strip().startswith(('/System/','/usr/lib/')),line
             assert smoke(exe,app/'Contents/Resources',work)==expected

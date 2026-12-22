@@ -11,6 +11,9 @@ add_test(NAME geometry COMMAND core_tests geometry)
 add_test(NAME deadline COMMAND core_tests deadline)
 if(BREATHE_QT OR NOT APPLE)
   set(host qt)
+  # Keep Qt Quick's animation clock aligned with the session timer even when
+  # a virtual display presents frames at a different rate than it advertises.
+  set_property(TEST verify APPEND PROPERTY ENVIRONMENT "QSG_RENDER_LOOP=basic")
 else()
   set(host mac)
 endif()
